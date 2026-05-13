@@ -1,0 +1,39 @@
+{
+	"name": "srrx",
+	"version": "2.0.0",
+	"description": "RxJS wrapper for Microsoft SignalR.",
+	"keywords": [
+		"rxjs",
+		"signalr"
+	],
+	"homepage": "https://github.com/ErsinCabuk/srrx",
+	"bugs": {
+		"url": "https://github.com/ErsinCabuk/srrx/issues",
+		"email": "ersincabuk13@gmail.com"
+	},
+	"license": "MIT",
+	"author": {
+		"name": "Ersin Çabuk",
+		"email": "ersincabuk13@gmail.com",
+		"url": "https://github.com/ErsinCabuk"
+	},
+	"exports": {
+		".": {
+			"import": "./dist/index.js",
+			"types": "./dist/index.d.ts"
+		}
+	},
+	"scripts": {
+		"build": "rm -rf dist && bun run build.ts && tsc"
+	},
+	"type": "module",
+	"devDependencies": {
+		"@biomejs/biome": "2.4.15",
+		"@types/bun": "latest"
+	},
+	"peerDependencies": {
+		"@microsoft/signalr": "^10.0.0",
+		"rxjs": "^7.8.2",
+		"typescript": "^5"
+	}
+}
