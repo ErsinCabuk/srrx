@@ -1,95 +1,101 @@
-import type { HubConnection } from '@microsoft/signalr'
+import { HubConnectionState, type HubConnection } from '@microsoft/signalr'
 import {
-	BehaviorSubject,
-	catchError,
-	from,
-	Observable,
-	tap,
-	throwError,
+  BehaviorSubject,
+  defer,
+  distinctUntilChanged,
+  from,
+  Observable,
+  queueScheduler,
+  take,
 } from 'rxjs'
-import { build, type SrrxConfig, type SrrxState } from './build'
 
-class Srrx {
-	private readonly hubConnection: HubConnection
-	private readonly state$ = new BehaviorSubject<SrrxState>('disconnected')
-	readonly state = this.state$.asObservable()
+import { build, type SrrxConfig } from './connection.ts'
 
-	constructor(protected readonly config: SrrxConfig) {
-		this.hubConnection = build(config)
-		this.hubConnection.onclose(() => this.state$.next('disconnected'))
-		this.hubConnection.onreconnecting(() => this.state$.next('reconnecting'))
-		this.hubConnection.onreconnected(() => this.state$.next('connected'))
-	}
+export class SRRX {
+  private readonly hubConnection: HubConnection
+  private readonly stateSubject = new BehaviorSubject<HubConnectionState>(
+    HubConnectionState.Disconnected,
+  )
+  readonly state$ = this.stateSubject.asObservable().pipe(distinctUntilChanged())
 
-	start(): Observable<void> {
-		this.state$.next('connecting')
+  constructor(config: SrrxConfig) {
+    this.hubConnection = build(config)
 
-		return from(this.hubConnection.start()).pipe(
-			tap(() => this.state$.next('connected')),
-			catchError((err) => {
-				this.state$.next('disconnected')
-				return throwError(() => err)
-			}),
-		)
-	}
+    const syncState = () => this.syncState()
+    this.hubConnection.onreconnecting(syncState)
+    this.hubConnection.onreconnected(syncState)
+    this.hubConnection.onclose(syncState)
+  }
 
-	stop(): Observable<void> {
-		this.state$.next('disconnecting')
+  start(): Observable<void> {
+    return defer(() => this.trackState(this.hubConnection.start()))
+  }
 
-		return from(this.hubConnection.stop()).pipe(
-			tap(() => this.state$.next('disconnected')),
-		)
-	}
+  stop(): Observable<void> {
+    return defer(() => this.trackState(this.hubConnection.stop()))
+  }
 
-	stream<T>(methodName: string, ...args: unknown[]): Observable<T> {
-		return new Observable<T>((subscriber) => {
-			const subscription = this.hubConnection
-				.stream<T>(methodName, ...args)
-				.subscribe({
-					next: (value) => subscriber.next(value),
-					error: (err) => subscriber.error(err),
-					complete: () => subscriber.complete(),
-				})
+  stream<T>(methodName: string, ...args: unknown[]): Observable<T> {
+    return new Observable<T>((subscriber) => {
+      let settled = false
 
-			return () => subscription.dispose()
-		})
-	}
+      const subscription = this.hubConnection.stream<T>(methodName, ...args).subscribe({
+        next: (value) => subscriber.next(value),
+        error: (error) => {
+          settled = true
+          subscriber.error(error)
+        },
+        complete: () => {
+          settled = true
+          subscriber.complete()
+        },
+      })
 
-	send(methodName: string, ...args: unknown[]): Observable<void> {
-		return from(this.hubConnection.send(methodName, ...args))
-	}
+      return () => {
+        if (!settled) subscription.dispose()
+      }
+    })
+  }
 
-	invoke<T>(methodName: string, ...args: unknown[]): Observable<T> {
-		return from(this.hubConnection.invoke<T>(methodName, ...args))
-	}
+  send(methodName: string, ...args: unknown[]): Observable<void> {
+    return defer(() => this.hubConnection.send(methodName, ...args))
+  }
 
-	on<T>(methodName: string): Observable<T> {
-		return new Observable<T>((subscriber) => {
-			const handler = (data: T) => subscriber.next(data)
-			this.hubConnection.on(methodName, handler)
-			return () => this.hubConnection.off(methodName, handler)
-		})
-	}
+  invoke<T>(methodName: string, ...args: unknown[]): Observable<T> {
+    return defer(() => this.hubConnection.invoke<T>(methodName, ...args))
+  }
 
-	once<T>(methodName: string): Observable<T> {
-		return new Observable<T>((subscriber) => {
-			const handler = (data: T) => {
-				subscriber.next(data)
-				subscriber.complete()
-			}
-			this.hubConnection.on(methodName, handler)
-			return () => this.hubConnection.off(methodName, handler)
-		})
-	}
+  on<T>(method: string): Observable<T> {
+    return new Observable<T>((subscriber) => {
+      const handler = (data: T) => subscriber.next(data)
+      this.hubConnection.on(method, handler)
+      return () => this.hubConnection.off(method, handler)
+    })
+  }
 
-	off(methodName: string, handler?: (...args: unknown[]) => void): void {
-		if (handler) this.hubConnection.off(methodName, handler)
-		else this.hubConnection.off(methodName)
-	}
+  onArgs<Args extends unknown[]>(methodName: string): Observable<Args> {
+    return new Observable<Args>((subscriber) => {
+      const handler = (...args: Args) => subscriber.next(args)
+      this.hubConnection.on(methodName, handler)
+      return () => this.hubConnection.off(methodName, handler)
+    })
+  }
+
+  once<T>(method: string): Observable<T> {
+    return this.on<T>(method).pipe(take(1))
+  }
+
+  onceArgs<Args extends unknown[]>(methodName: string): Observable<Args> {
+    return this.onArgs<Args>(methodName).pipe(take(1))
+  }
+
+  private trackState(operation: Promise<void>): Observable<void> {
+    this.syncState()
+    return from(operation.finally(() => this.syncState()))
+  }
+
+  private syncState(): void {
+    const state = this.hubConnection.state
+    queueScheduler.schedule(() => this.stateSubject.next(state))
+  }
 }
-
-function srrx(config: SrrxConfig): Srrx {
-	return new Srrx(config)
-}
-
-export { Srrx, srrx }

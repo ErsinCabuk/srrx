@@ -1,59 +1,79 @@
 # SRRX
 
-**SRRX** is a lightweight, modern, and fully TypeScript-based library that wraps the official Microsoft SignalR JavaScript client and exposes all operations as **RxJS Observables**.
-It converts SignalR’s Promise-based and callback-based API into a reactive, composable model.
+RxJS for ASP.NET Core SignalR. Call hub methods, listen to events, and track connection state.
 
-## Installation
-
-```bash
-bun install srrx
-```
+## Install
 
 ```bash
 npm install srrx
+# or
+bun add srrx
 ```
 
-## Usage
+## Example
 
 ```ts
-import { srrx } from "srrx";
+import { concatMap, filter, takeWhile } from 'rxjs'
+import { SRRX } from 'srrx'
 
-const hub = srrx({
-  url: "/hub",
-  autoReconnect: true,
-});
+type PaymentUpdate = {
+  paymentId: string
+  status: string
+  finished: boolean
+  success: boolean
+}
 
-// Start the connection
-hub.start().subscribe(() => {
-  console.log("Connected!");
-});
+class PaymentHubClient extends SRRX {
+  startPayment(amountInMinorUnits: number) {
+    return this.invoke<{ paymentId: string }>('StartPayment', {
+      amountInMinorUnits,
+      currency: 'TRY',
+    })
+  }
 
-// Listen for a server event
-hub.on<string>("chat").subscribe(data => {
-  console.log("message: ", data);
-});
+  watchPayment(paymentId: string) {
+    return this.on<PaymentUpdate>('PaymentUpdated').pipe(
+      filter((update) => update.paymentId === paymentId),
+    )
+  }
+}
 
-// Call a server method
-hub.invoke<number>("join", "username")
-  .subscribe(result => {
-    console.log("Result:", result);
-  });
+const payments = new PaymentHubClient({ url: 'https://api.example.com/hubs/payments' })
 
-// Pipe
-hub
+payments
   .start()
   .pipe(
-    concatMap(() => 
-      hub.once<string>("notification")
-    ),
-    concatMap(data => 
-      hub.stop()
-        .pipe(
-          map(() => data)
-        )
-    )
+    concatMap(() => payments.startPayment(12500)),
+    concatMap(({ paymentId }) => payments.watchPayment(paymentId)),
+    takeWhile((update) => !update.finished, true),
   )
-  .subscribe(data => {
-    console.log("Started, Notification, Stopped and Data:", data)
+  .subscribe({
+    next: ({ status, success }) => console.log(status, success),
+    error: (error) => console.error(error),
+    complete: () => console.log('Payment finished'),
   })
+```
+
+The hub returns the payment ID first and publishes updates after the client subscribes. The final update completes the subscription.
+
+## Node.js and TypeScript
+
+If your Node.js project sets `compilerOptions.lib`, include `"DOM"` for SignalR's type declarations.
+
+```json
+{
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"]
+  }
+}
+```
+
+## Development
+
+```bash
+bun install
+bun run lint:ci
+bun run format:check
+bun run typecheck
+bun run build
 ```
