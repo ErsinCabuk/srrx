@@ -1,39 +1,40 @@
 {
-	"name": "srrx",
-	"version": "2.0.0",
-	"description": "RxJS wrapper for Microsoft SignalR.",
-	"keywords": [
-		"rxjs",
-		"signalr"
-	],
-	"homepage": "https://github.com/ErsinCabuk/srrx",
-	"bugs": {
-		"url": "https://github.com/ErsinCabuk/srrx/issues",
-		"email": "ersincabuk13@gmail.com"
-	},
-	"license": "MIT",
-	"author": {
-		"name": "Ersin Çabuk",
-		"email": "ersincabuk13@gmail.com",
-		"url": "https://github.com/ErsinCabuk"
-	},
-	"exports": {
-		".": {
-			"import": "./dist/index.js",
-			"types": "./dist/index.d.ts"
-		}
-	},
-	"scripts": {
-		"build": "rm -rf dist && bun run build.ts && tsc"
-	},
-	"type": "module",
-	"devDependencies": {
-		"@biomejs/biome": "2.4.15",
-		"@types/bun": "latest"
-	},
-	"peerDependencies": {
-		"@microsoft/signalr": "^10.0.0",
-		"rxjs": "^7.8.2",
-		"typescript": "^5"
-	}
+  "name": "srrx",
+  "version": "3.0.0",
+  "description": "RxJS for ASP.NET Core SignalR.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ErsinCabuk/srrx.git"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/srrx.d.ts",
+      "default": "./dist/srrx.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "lint:ci": "oxlint --deny-warnings",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "prepack": "bun run build"
+  },
+  "devDependencies": {
+    "@microsoft/signalr": "11.0.0",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "rxjs": "7.8.2",
+    "typescript": "7.0.2"
+  },
+  "peerDependencies": {
+    "@microsoft/signalr": "^11.0.0",
+    "rxjs": "^7.8.2"
+  }
 }
